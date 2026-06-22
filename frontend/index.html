@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Search Typeahead System</title>
+    <style>
+        /* Reset and base styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background-color: #f8f9fa;
+            color: #202124;
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+
+        /* Container */
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            padding: 40px 20px;
+            background: white;
+            border-bottom: 1px solid #e8eaed;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            font-weight: 400;
+            color: #202124;
+            margin-bottom: 8px;
+        }
+
+        .header .subtitle {
+            font-size: 1rem;
+            color: #5f6368;
+        }
+
+        /* Search area */
+        .search-area {
+            background: white;
+            border-radius: 8px;
+            padding: 30px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .search-wrapper {
+            position: relative;
+            width: 100%;
+        }
+
+        .search-input-container {
+            display: flex;
+            border: 2px solid #dfe1e5;
+            border-radius: 24px;
+            overflow: hidden;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .search-input-container:focus-within {
+            border-color: #1a73e8;
+            box-shadow: 0 2px 8px rgba(26, 115, 232, 0.2);
+        }
+
+        .search-input {
+            flex: 1;
+            border: none;
+            padding: 12px 20px;
+            font-size: 16px;
+            outline: none;
+            background: transparent;
+        }
+
+        .search-button {
+            background: #1a73e8;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .search-button:hover {
+            background: #1557b0;
+        }
+
+        .search-button:disabled {
+            background: #dadce0;
+            cursor: not-allowed;
+        }
+
+        /* Suggestions dropdown */
+        .suggestions-container {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: white;
+            border-radius: 0 0 12px 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            margin-top: 4px;
+            z-index: 1000;
+            display: none;
+        }
+
+        .suggestions-container.visible {
+            display: block;
+        }
+
+        .suggestion-item {
+            padding: 12px 20px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: background-color 0.15s;
+        }
+
+        .suggestion-item:hover,
+        .suggestion-item.highlighted {
+            background-color: #f1f3f4;
+        }
+
+        .suggestion-item:first-child {
+            border-top-left-radius: 12px;
+            border-top-right-radius: 12px;
+        }
+
+        .suggestion-item:last-child {
+            border-bottom-left-radius: 12px;
+            border-bottom-right-radius: 12px;
+        }
+
+        .suggestion-query {
+            font-size: 15px;
+            color: #202124;
+        }
+
+        .suggestion-count {
+            font-size: 12px;
+            color: #5f6368;
+        }
+
+        .suggestion-source {
+            display: inline-block;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 8px;
+            background: #e8f0fe;
+            color: #1a73e8;
+        }
+
+        .suggestion-source.cache {
+            background: #e6f4ea;
+            color: #137333;
+        }
+
+        .suggestion-source.database {
+            background: #fef7e0;
+            color: #b06000;
+        }
+
+        /* Loading spinner */
+        .loading {
+            display: none;
+            padding: 20px;
+            text-align: center;
+            color: #5f6368;
+        }
+
+        .loading.visible {
+            display: block;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #e8eaed;
+            border-top-color: #1a73e8;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* No results */
+        .no-results {
+            padding: 20px;
+            text-align: center;
+            color: #5f6368;
+        }
+
+        /* Search response */
+        .search-response {
+            margin-top: 20px;
+            padding: 16px 20px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .search-response.visible {
+            display: block;
+        }
+
+        .search-response.success {
+            background: #e6f4ea;
+            color: #137333;
+        }
+
+        .search-response.error {
+            background: #fce8e6;
+            color: #c5221f;
+        }
+
+        .search-response h3 {
+            font-size: 16px;
+            margin-bottom: 8px;
+        }
+
+        .search-response .details {
+            font-size: 13px;
+            opacity: 0.9;
+        }
+
+        /* Trending section */
+        .trending-section {
+            background: white;
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: 500;
+            color: #5f6368;
+            margin-bottom: 16px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .trending-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .trending-item {
+            display: inline-flex;
+            align-items: center;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+        .trending-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+
+        .trending-rank {
+            font-size: 11px;
+            font-weight: 600;
+            margin-right: 6px;
+            opacity: 0.7;
+        }
+
+        /* Trending colors gradient from hot to cool */
+        .trending-item:nth-child(1) { background: #fce8e6; color: #c5221f; }
+        .trending-item:nth-child(2) { background: #fce8e6; color: #d93025; }
+        .trending-item:nth-child(3) { background: #fef7e0; color: #f9ab00; }
+        .trending-item:nth-child(4) { background: #fef7e0; color: #e37400; }
+        .trending-item:nth-child(5) { background: #e8f0fe; color: #1a73e8; }
+        .trending-item:nth-child(6) { background: #e8f0fe; color: #1967d2; }
+        .trending-item:nth-child(7) { background: #e8f0fe; color: #185abc; }
+        .trending-item:nth-child(8) { background: #e6f4ea; color: #137333; }
+        .trending-item:nth-child(9) { background: #e6f4ea; color: #0d652d; }
+        .trending-item:nth-child(10) { background: #e6f4ea; color: #0b8043; }
+
+        /* Stats dashboard */
+        .stats-dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .stat-card .stat-label {
+            font-size: 12px;
+            color: #5f6368;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .stat-card .stat-value {
+            font-size: 28px;
+            font-weight: 500;
+            color: #202124;
+        }
+
+        .stat-card .stat-value.success { color: #137333; }
+        .stat-card .stat-value.warning { color: #f9ab00; }
+        .stat-card .stat-value.error { color: #c5221f; }
+
+        .stat-card .stat-detail {
+            font-size: 13px;
+            color: #5f6368;
+            margin-top: 4px;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 30px;
+            color: #5f6368;
+            font-size: 13px;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .container {
+                padding: 10px;
+            }
+
+            .header h1 {
+                font-size: 1.5rem;
+            }
+
+            .search-area {
+                padding: 20px;
+            }
+
+            .search-button {
+                padding: 12px 16px;
+            }
+
+            .stats-dashboard {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <h1>Search Typeahead System</h1>
+        <p class="subtitle">Backend Systems Design Assignment</p>
+    </header>
+
+    <div class="container">
+        <!-- Search Area -->
+        <section class="search-area">
+            <div class="search-wrapper">
+                <div class="search-input-container">
+                    <input
+                        type="text"
+                        class="search-input"
+                        id="searchInput"
+                        placeholder="Search for anything..."
+                        autocomplete="off"
+                        autofocus
+                    >
+                    <button class="search-button" id="searchButton">Search</button>
+                </div>
+
+                <!-- Suggestions Dropdown -->
+                <div class="suggestions-container" id="suggestionsContainer">
+                    <div class="loading" id="loadingIndicator">
+                        <span class="spinner"></span>
+                        Loading suggestions...
+                    </div>
+                    <div class="no-results" id="noResults" style="display: none;">
+                        No suggestions found
+                    </div>
+                    <div id="suggestionsList"></div>
+                </div>
+            </div>
+
+            <!-- Search Response -->
+            <div class="search-response" id="searchResponse">
+                <h3 id="responseTitle"></h3>
+                <div class="details" id="responseDetails"></div>
+            </div>
+        </section>
+
+        <!-- Trending Section -->
+        <section class="trending-section">
+            <h2 class="section-title">Trending Now</h2>
+            <div class="trending-list" id="trendingList">
+                <!-- Populated by JavaScript -->
+            </div>
+        </section>
+
+        <!-- Stats Dashboard -->
+        <section class="stats-dashboard" id="statsDashboard">
+            <div class="stat-card">
+                <div class="stat-label">Cache Hit Rate</div>
+                <div class="stat-value" id="cacheHitRate">0%</div>
+                <div class="stat-detail" id="cacheHitDetail">0 hits, 0 misses</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Write Reduction</div>
+                <div class="stat-value" id="writeReduction">0x</div>
+                <div class="stat-detail" id="writeReductionDetail">fewer DB writes</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Queries</div>
+                <div class="stat-value" id="totalQueries">0</div>
+                <div class="stat-detail">in database</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Buffer Size</div>
+                <div class="stat-value" id="bufferSize">0</div>
+                <div class="stat-detail">queries pending</div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Search Typeahead System - Consistent Hashing Cache | Batch Writer | Trending Engine</p>
+        </footer>
+    </div>
+
+    <script>
+        // API Base URL
+        const API_BASE = 'http://localhost:8000';
+
+        // State
+        let debounceTimer = null;
+        let highlightedIndex = -1;
+        let currentSuggestions = [];
+        let isLoading = false;
+
+        // DOM Elements
+        const searchInput = document.getElementById('searchInput');
+        const searchButton = document.getElementById('searchButton');
+        const suggestionsContainer = document.getElementById('suggestionsContainer');
+        const suggestionsList = document.getElementById('suggestionsList');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const noResults = document.getElementById('noResults');
+        const searchResponse = document.getElementById('searchResponse');
+        const responseTitle = document.getElementById('responseTitle');
+        const responseDetails = document.getElementById('responseDetails');
+        const trendingList = document.getElementById('trendingList');
+
+        // Stats Elements
+        const cacheHitRate = document.getElementById('cacheHitRate');
+        const cacheHitDetail = document.getElementById('cacheHitDetail');
+        const writeReduction = document.getElementById('writeReduction');
+        const writeReductionDetail = document.getElementById('writeReductionDetail');
+        const totalQueries = document.getElementById('totalQueries');
+        const bufferSize = document.getElementById('bufferSize');
+
+        // Fetch suggestions from API
+        async function fetchSuggestions(prefix) {
+            try {
+                const response = await fetch(`${API_BASE}/suggest?q=${encodeURIComponent(prefix)}&mode=trending`);
+                if (!response.ok) throw new Error('API Error');
+                return await response.json();
+            } catch (error) {
+                console.error('Error fetching suggestions:', error);
+                return null;
+            }
+        }
+
+        // Render suggestions
+        function renderSuggestions(data, prefix) {
+            suggestionsList.innerHTML = '';
+            noResults.style.display = 'none';
+
+            if (!data || !data.suggestions || data.suggestions.length === 0) {
+                noResults.style.display = 'block';
+                currentSuggestions = [];
+                return;
+            }
+
+            currentSuggestions = data.suggestions;
+            const sourceLabel = data.source === 'cache' ? 'cache' : 'database';
+            const sourceClass = data.source;
+
+            data.suggestions.forEach((suggestion, index) => {
+                const item = document.createElement('div');
+                item.className = 'suggestion-item';
+                item.setAttribute('data-index', index);
+
+                // Highlight matching prefix
+                const displayQuery = suggestion;
+                const prefixLength = prefix.length;
+
+                item.innerHTML = `
+                    <span class="suggestion-query">${escapeHtml(displayQuery)}</span>
+                    <span class="suggestion-source ${sourceClass}">${sourceLabel} (${data.node})</span>
+                `;
+
+                item.addEventListener('click', () => selectSuggestion(suggestion));
+                item.addEventListener('mouseenter', () => {
+                    highlightedIndex = index;
+                    updateHighlight();
+                });
+
+                suggestionsList.appendChild(item);
+            });
+
+            highlightedIndex = -1;
+        }
+
+        // Escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Select a suggestion
+        function selectSuggestion(suggestion) {
+            searchInput.value = suggestion;
+            hideSuggestions();
+            submitSearch(suggestion);
+        }
+
+        // Show loading
+        function showLoading() {
+            isLoading = true;
+            loadingIndicator.classList.add('visible');
+            noResults.style.display = 'none';
+            suggestionsList.innerHTML = '';
+            suggestionsContainer.classList.add('visible');
+        }
+
+        // Hide loading
+        function hideLoading() {
+            isLoading = false;
+            loadingIndicator.classList.remove('visible');
+        }
+
+        // Show suggestions
+        function showSuggestions() {
+            suggestionsContainer.classList.add('visible');
+        }
+
+        // Hide suggestions
+        function hideSuggestions() {
+            suggestionsContainer.classList.remove('visible');
+            highlightedIndex = -1;
+        }
+
+        // Update highlight
+        function updateHighlight() {
+            const items = suggestionsList.querySelectorAll('.suggestion-item');
+            items.forEach((item, index) => {
+                if (index === highlightedIndex) {
+                    item.classList.add('highlighted');
+                } else {
+                    item.classList.remove('highlighted');
+                }
+            });
+        }
+
+        // Submit search
+        async function submitSearch(query) {
+            const searchTerm = query || searchInput.value.trim();
+            if (!searchTerm) return;
+
+            searchButton.disabled = true;
+
+            try {
+                const response = await fetch(`${API_BASE}/search`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query: searchTerm })
+                });
+
+                if (!response.ok) throw new Error('Search failed');
+
+                const data = await response.json();
+
+                // Show success response
+                searchResponse.className = 'search-response visible success';
+                responseTitle.textContent = `Searched: "${data.query}"`;
+                responseDetails.innerHTML = `
+                    Response time: ${data.latency_ms}ms<br>
+                    Batch buffer: ${data.batch_buffer_size} queries pending
+                `;
+
+                // Refresh stats
+                fetchStats();
+
+            } catch (error) {
+                searchResponse.className = 'search-response visible error';
+                responseTitle.textContent = 'Error submitting search';
+                responseDetails.textContent = error.message;
+            }
+
+            searchButton.disabled = false;
+        }
+
+        // Fetch trending
+        async function fetchTrending() {
+            try {
+                const response = await fetch(`${API_BASE}/trending`);
+                if (!response.ok) throw new Error('API Error');
+                return await response.json();
+            } catch (error) {
+                console.error('Error fetching trending:', error);
+                return null;
+            }
+        }
+
+        // Render trending
+        function renderTrending(data) {
+            if (!data || !data.trending || data.trending.length === 0) {
+                trendingList.innerHTML = '<p style="color: #5f6368;">No trending searches yet</p>';
+                return;
+            }
+
+            trendingList.innerHTML = '';
+
+            data.trending.forEach((item, index) => {
+                const trendingItem = document.createElement('div');
+                trendingItem.className = 'trending-item';
+                trendingItem.innerHTML = `
+                    <span class="trending-rank">${index + 1}</span>
+                    <span>${escapeHtml(item.query)}</span>
+                `;
+
+                trendingItem.addEventListener('click', () => {
+                    searchInput.value = item.query;
+                    submitSearch(item.query);
+                });
+
+                trendingList.appendChild(trendingItem);
+            });
+        }
+
+        // Fetch stats
+        async function fetchStats() {
+            try {
+                const response = await fetch(`${API_BASE}/stats`);
+                if (!response.ok) throw new Error('API Error');
+                return await response.json();
+            } catch (error) {
+                console.error('Error fetching stats:', error);
+                return null;
+            }
+        }
+
+        // Render stats
+        function renderStats(data) {
+            if (!data) return;
+
+            // Cache hit rate
+            const hitRate = data.cache.hit_rate_percent;
+            cacheHitRate.textContent = `${hitRate}%`;
+
+            // Color based on rate
+            cacheHitRate.className = 'stat-value';
+            if (hitRate >= 70) {
+                cacheHitRate.classList.add('success');
+            } else if (hitRate >= 40) {
+                cacheHitRate.classList.add('warning');
+            } else {
+                cacheHitRate.classList.add('error');
+            }
+
+            cacheHitDetail.textContent = `${formatNumber(data.cache.total_hits)} hits, ${formatNumber(data.cache.total_misses)} misses`;
+
+            // Write reduction
+            const reduction = data.batch_writer.write_reduction_ratio;
+            writeReduction.textContent = reduction > 0 ? `${reduction}x` : '0x';
+            writeReductionDetail.textContent = 'fewer DB writes';
+
+            // Total queries
+            totalQueries.textContent = formatNumber(data.database.total_queries);
+
+            // Buffer size
+            bufferSize.textContent = formatNumber(data.batch_writer.current_buffer_size);
+        }
+
+        // Format number with commas
+        function formatNumber(num) {
+            if (num === undefined || num === null) return '0';
+            return num.toLocaleString();
+        }
+
+        // Debounce function
+        function debounce(func, wait) {
+            return function executedFunction(...args) {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => func.apply(this, args), wait);
+            };
+        }
+
+        // Handle input
+        const handleInput = debounce(async function() {
+            const value = searchInput.value.trim();
+
+            if (value.length === 0) {
+                hideSuggestions();
+                return;
+            }
+
+            showLoading();
+
+            const data = await fetchSuggestions(value);
+            hideLoading();
+
+            if (data) {
+                renderSuggestions(data, value);
+                showSuggestions();
+            } else {
+                noResults.style.display = 'block';
+                showSuggestions();
+            }
+        }, 250);
+
+        // Event Listeners
+        searchInput.addEventListener('input', handleInput);
+
+        searchInput.addEventListener('keydown', function(e) {
+            const items = suggestionsList.querySelectorAll('.suggestion-item');
+
+            switch (e.key) {
+                case 'ArrowDown':
+                    e.preventDefault();
+                    if (items.length > 0) {
+                        highlightedIndex = (highlightedIndex + 1) % items.length;
+                        updateHighlight();
+                    }
+                    break;
+
+                case 'ArrowUp':
+                    e.preventDefault();
+                    if (items.length > 0) {
+                        highlightedIndex = highlightedIndex <= 0 ? items.length - 1 : highlightedIndex - 1;
+                        updateHighlight();
+                    }
+                    break;
+
+                case 'Enter':
+                    e.preventDefault();
+                    if (highlightedIndex >= 0 && currentSuggestions[highlightedIndex]) {
+                        selectSuggestion(currentSuggestions[highlightedIndex]);
+                    } else {
+                        submitSearch();
+                    }
+                    break;
+
+                case 'Escape':
+                    hideSuggestions();
+                    break;
+            }
+        });
+
+        searchInput.addEventListener('focus', function() {
+            if (searchInput.value.trim().length > 0 && currentSuggestions.length > 0) {
+                showSuggestions();
+            }
+        });
+
+        searchButton.addEventListener('click', function() {
+            submitSearch();
+        });
+
+        // Close suggestions when clicking outside
+        document.addEventListener('click', function(e) {
+            if (!searchInput.contains(e.target) && !suggestionsContainer.contains(e.target)) {
+                hideSuggestions();
+            }
+        });
+
+        // Initialize
+        async function init() {
+            // Fetch trending
+            const trendingData = await fetchTrending();
+            renderTrending(trendingData);
+
+            // Fetch stats
+            const statsData = await fetchStats();
+            renderStats(statsData);
+        }
+
+        // Auto-refresh trending every 30 seconds
+        setInterval(async () => {
+            const trendingData = await fetchTrending();
+            renderTrending(trendingData);
+        }, 30000);
+
+        // Auto-refresh stats every 5 seconds
+        setInterval(async () => {
+            const statsData = await fetchStats();
+            renderStats(statsData);
+        }, 5000);
+
+        // Start
+        init();
+    </script>
+</body>
+</html>

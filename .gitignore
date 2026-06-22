@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.Python
+venv/
+env/
+.env
+*.egg-info/
+
+# Database (large binary)
+typeahead.db
+
+# Large dataset files
+*.zip
+aol_data/
+user-ct-test-collection-02.txt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
